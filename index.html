@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Die Tiere – Memory</title>
+<style>
+  :root {
+    --bg: #fff6e5;
+    --card: #ffffff;
+    --accent: #ff6b00;
+    --accent2: #ffd23f;
+    --text: #4b2e00;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: "Comic Sans MS", "Trebuchet MS", sans-serif;
+    background: linear-gradient(180deg, #fff1cc, #ffe6a6);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+  }
+
+  .game-wrapper {
+    width: 100vw;
+    height: 100vh;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  h1 {
+    text-align: center;
+    margin: 6px 0 10px;
+    font-size: clamp(22px, 5vw, 32px);
+    color: var(--accent);
+    text-shadow: 2px 2px 0 #fff;
+  }
+
+  .grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 6px;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+
+  .card {
+    background: var(--card);
+    border-radius: 14px;
+    box-shadow: 0 4px 0 #e0c28a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 1 / 1;
+  }
+
+  .card::before {
+    content: "";
+    background:
+      radial-gradient(circle at top left, #ffe066, transparent 60%),
+      radial-gradient(circle at bottom right, #ff9a3c, transparent 60%),
+      linear-gradient(135deg, #ff6b00, #ff8800);
+    width: 100%;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .card.open::before,
+  .card.matched::before {
+    display: none;
+  }
+
+  .card img {
+    max-width: 75%;
+    max-height: 75%;
+    display: none;
+  }
+
+  .card.open img,
+  .card.matched img {
+    display: block;
+  }
+
+  /* Overlay */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(255, 244, 200, 0.95);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    z-index: 10;
+    text-align: center;
+    padding: 20px;
+  }
+
+  .overlay img {
+    max-width: 60vw;
+    max-height: 60vh;
+    margin-bottom: 20px;
+  }
+
+  .overlay h2 {
+    font-size: clamp(24px, 6vw, 36px);
+    color: var(--accent);
+    margin-bottom: 20px;
+  }
+
+  .win {
+    font-size: clamp(22px, 6vw, 32px);
+    margin-bottom: 20px;
+  }
+
+  .restart {
+    background: linear-gradient(180deg, #ffb703, #ff8800);
+    border: none;
+    border-radius: 999px;
+    padding: 18px 28px;
+    font-size: clamp(20px, 5vw, 28px);
+    font-family: inherit;
+    color: #fff;
+    box-shadow: 0 6px 0 #d86a00;
+    cursor: pointer;
+  }
+
+  .restart:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #d86a00;
+  }
+
+  .confetti {
+    font-size: 32px;
+    animation: float 2s infinite ease-in-out;
+  }
+
+  @keyframes float {
+    0% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+    100% { transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+<div class="game-wrapper">
+  <h1>Die Tiere 🐾</h1>
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- Overlay for correct pair -->
+<div class="overlay" id="pairOverlay">
+  <img id="pairImage" src="" alt="" />
+  <h2 id="pairText"></h2>
+</div>
+
+<!-- Overlay for win -->
+<div class="overlay" id="winOverlay">
+  <div class="win">🎉 Super! Alle Paare gefunden! 🎉</div>
+  <div class="confetti">🎆 🎊 🎆 🎊 🎆</div>
+  <button class="restart" onclick="startGame()">Neue Runde spielen</button>
+</div>
+
+<script>
+const animals = [
+  { name: 'Clown', img: 'clown.png', audio: 'clown.mp3' },
+  { name: 'Elefant', img: 'elefant.png', audio: 'elefant.mp3' },
+  { name: 'Affe', img: 'affe.png', audio: 'affe.mp3' },
+  { name: 'Hase', img: 'hase.png', audio: 'hase.mp3' },
+  { name: 'Löwe', img: 'loewe.png', audio: 'loewe.mp3' },
+  { name: 'Robbe', img: 'robbe.png', audio: 'robbe.mp3' },
+  { name: 'Bär', img: 'baer.png', audio: 'baer.mp3' },
+  { name: 'Tiger', img: 'tiger.png', audio: 'tiger.mp3' }
+];
+
+const grid = document.getElementById('grid');
+const pairOverlay = document.getElementById('pairOverlay');
+const pairImage = document.getElementById('pairImage');
+const pairText = document.getElementById('pairText');
+const winOverlay = document.getElementById('winOverlay');
+
+let cards = [];
+let openCards = [];
+let matchedCount = 0;
+let lock = false;
+
+function shuffle(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
+}
+
+function startGame() {
+  grid.innerHTML = '';
+  winOverlay.style.display = 'none';
+  pairOverlay.style.display = 'none';
+  matchedCount = 0;
+  openCards = [];
+  lock = false;
+
+  cards = shuffle([...animals, ...animals]);
+
+  cards.forEach((animal) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const img = document.createElement('img');
+    img.src = animal.img;
+    img.alt = animal.name;
+
+    card.appendChild(img);
+    card.addEventListener('click', () => onCardClick(card, animal));
+    grid.appendChild(card);
+  });
+}
+
+function onCardClick(card, animal) {
+  if (lock || card.classList.contains('open') || card.classList.contains('matched')) return;
+
+  card.classList.add('open');
+  openCards.push({ card, animal });
+
+  if (openCards.length === 2) {
+    lock = true;
+    const [first, second] = openCards;
+
+    if (first.animal.img === second.animal.img) {
+      setTimeout(() => showPair(first.animal, first.card, second.card), 400);
+    } else {
+      setTimeout(() => {
+        first.card.classList.remove('open');
+        second.card.classList.remove('open');
+        openCards = [];
+        lock = false;
+      }, 800);
+    }
+  }
+}
+
+function showPair(animal, card1, card2) {
+  card1.classList.add('matched');
+  card2.classList.add('matched');
+  openCards = [];
+  matchedCount++;
+
+  pairImage.src = animal.img;
+  pairText.textContent = `Das ist der ${animal.name}`;
+  pairOverlay.style.display = 'flex';
+
+  const audio = new Audio(animal.audio);
+  audio.play();
+
+  audio.onended = () => {
+    pairOverlay.style.display = 'none';
+    lock = false;
+    if (matchedCount === animals.length) {
+      setTimeout(showWin, 300);
+    }
+  };
+}
+
+function showWin() {
+  winOverlay.style.display = 'flex';
+}
+
+startGame();
+</script>
+</body>
+</html>
